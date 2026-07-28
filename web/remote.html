@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>检测器远程控制</title>
+<style>
+:root {
+  --bg: #f8f8f8;
+  --panel: #ffffff;
+  --border: #e0e0e0;
+  --accent: #007acc;
+  --green: #16825d;
+  --red: #cd3131;
+  --text: #333333;
+  --dim: #999999;
+  --lcd-bg: #f0fdf4;
+  --lcd-text: #1a3c2a;
+  --lcd-dim: #6b8f78;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:16px}
+.app{display:flex;gap:24px;width:100%;max-width:1100px}
+/* 手机竖屏：上下堆叠 */
+@media(max-width:768px){.app{flex-direction:column;gap:12px}}
+
+/* ====== 左侧 LCD ====== */
+.lcd-section{flex:1;display:flex;flex-direction:column;min-width:0}
+.lcd-panel{flex:1;background:var(--lcd-bg);border:2px solid #c8e6c9;border-radius:8px;padding:28px 32px;font-family:'Consolas','Courier New',monospace;color:var(--lcd-text);display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 0 0 30px rgba(0,0,0,0.04)}
+@media(max-width:768px){.lcd-panel{padding:16px 20px;min-height:260px}}
+.lcd-header{display:flex;justify-content:space-between;font-size:13px;color:var(--lcd-dim);border-bottom:1px dashed #b8d4be;padding-bottom:10px}
+.lcd-data{display:flex;flex-direction:column;gap:18px;padding:24px 0}
+.lcd-item{display:flex;align-items:baseline;justify-content:space-between}
+.lcd-item .name{font-size:16px;color:var(--lcd-dim)}
+.lcd-item .val{font-size:46px;font-weight:bold;letter-spacing:3px}
+@media(max-width:768px){.lcd-item .val{font-size:32px}}
+.lcd-item .unit{font-size:14px;color:var(--lcd-dim);margin-left:6px}
+.lcd-footer{font-size:12px;color:var(--lcd-dim);border-top:1px dashed #b8d4be;padding-top:10px;display:flex;justify-content:space-between}
+.lcd-footer .blink{animation:blink 1s infinite}@keyframes blink{50%{opacity:0}}
+.lcd-no-data{font-size:18px;color:var(--lcd-dim);text-align:center;padding:40px 0}
+
+/* ====== 右侧 ====== */
+.ctrl-section{width:340px;display:flex;flex-direction:column;gap:10px;flex-shrink:0}
+@media(max-width:768px){.ctrl-section{width:100%}}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 16px;box-shadow:var(--shadow)}
+
+/* 状态 */
+.status-bar{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.dot.on{background:var(--green)}.dot.off{background:var(--red)}
+
+/* 设备输入 */
+.device-row{display:flex;align-items:center;gap:12px}
+.device-row label{font-size:13px;white-space:nowrap;font-weight:500}
+.device-row .input-wrap{flex:1;display:flex;align-items:center;background:#f0f0f0;border:1px solid var(--border);border-radius:6px;padding:0 10px;transition:border-color 0.2s}
+.device-row .input-wrap:focus-within{border-color:var(--accent);background:#fff}
+.device-row .prefix{font-size:13px;color:var(--dim);margin-right:2px}
+.device-row input{flex:1;background:transparent;border:none;color:var(--text);padding:9px 0;font-size:14px;outline:none;width:60px;font-family:'Consolas','Courier New',monospace;letter-spacing:1px}
+.device-row input::placeholder{color:#ccc}
+.device-row .btn-go{background:var(--accent);color:#fff;border:none;padding:6px 14px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600}
+.device-row .btn-go:hover{background:#005a9e}
+
+/* 按键 */
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.key{position:relative;padding:20px 0;border:1px solid transparent;border-radius:8px;font-size:16px;font-weight:600;color:#fff;cursor:pointer;user-select:none;transition:transform 0.08s, box-shadow 0.08s, filter 0.08s;-webkit-tap-highlight-color:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-shadow:0 2px 6px rgba(0,0,0,0.12)}
+.key:active{transform:scale(0.93)}
+.key .sub{font-size:10px;font-weight:400;opacity:0.7}
+.k1{background:#e05353}.k1:hover{background:#cd3131}
+.k2{background:#4a9bd9}.k2:hover{background:#2980b9}
+.k3{background:#4cb87a}.k3:hover{background:#27ae60}
+.k4{background:#f0a840}.k4:hover{background:#e69520}
+.key.held{filter:brightness(1.2);box-shadow:0 0 0 3px rgba(0,0,0,0.2)}
+
+/* 配置 */
+.cfg-toggle{font-size:12px;color:var(--accent);cursor:pointer;text-align:right;user-select:none}
+.cfg-toggle:hover{opacity:0.7}
+.cfg-body{display:none;margin-top:10px}
+.cfg-body.show{display:block}
+.cfg-row{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+.cfg-row label{width:36px;font-size:12px;color:var(--dim);flex-shrink:0}
+.cfg-row input{flex:1;background:#f0f0f0;border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:4px;font-size:12px;outline:none}
+.cfg-row input:focus{border-color:var(--accent);background:#fff}
+.cfg-actions{display:flex;gap:6px;margin-top:6px}
+.btn{background:var(--accent);color:#fff;border:none;padding:6px 16px;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer}
+.btn:hover{background:#005a9e}
+.btn.ghost{background:transparent;color:var(--dim);border:1px solid var(--border)}
+.btn.ghost:hover{background:#f0f0f0}
+
+/* 日志 */
+.log-box{font-size:11px;font-family:'Consolas','Courier New',monospace;color:var(--dim);height:70px;overflow-y:auto;line-height:1.7;background:#fafafa;border-radius:4px;padding:6px 8px}
+.log-box .recv{color:#16825d}.log-box .send{color:#007acc}.log-box .warn{color:#cd3131}
+.log-box .info{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ====== 左侧 LCD ====== -->
+  <div class="lcd-section">
+    <div class="lcd-panel">
+      <div class="lcd-header">
+        <span id="lcdDev">DEV:--</span>
+        <span id="lcdTime">--:--:--</span>
+      </div>
+      <div class="lcd-data">
+        <div class="lcd-item">
+          <span class="name">pH 值</span>
+          <span><span class="val" id="ph">--</span><span class="unit">pH</span></span>
+        </div>
+        <div class="lcd-item">
+          <span class="name">COD</span>
+          <span><span class="val" id="cod">--</span><span class="unit">mg/L</span></span>
+        </div>
+        <div class="lcd-item">
+          <span class="name">温度</span>
+          <span><span class="val" id="temp">--</span><span class="unit">°C</span></span>
+        </div>
+      </div>
+      <div class="lcd-footer">
+        <span class="blink">●</span>
+        <span>运行中</span>
+        <span>Flag = <b id="lcdFlag">--</b></span>
+        <span id="lcdVer">V1.0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 右侧 ====== -->
+  <div class="ctrl-section">
+
+    <!-- 状态 -->
+    <div class="panel status-bar">
+      <span class="dot off" id="dot"></span>
+      <span id="st">未连接</span>
+    </div>
+
+    <!-- 设备编号输入 -->
+    <div class="panel">
+      <div class="device-row">
+        <label>控制设备</label>
+        <div class="input-wrap">
+          <span class="prefix">#</span>
+          <input id="devInput" value="001" placeholder="001" maxlength="3" onkeydown="if(event.key==='Enter')switchDevice()">
+        </div>
+        <button class="btn-go" onclick="switchDevice()" ontouchend="switchDevice();return false">切换</button>
+      </div>
+    </div>
+
+    <!-- 4 个按键 -->
+    <div class="panel">
+      <div class="keys">
+        <button class="key k1" id="k1"><span>按键 1</span><span class="sub">KEY 1</span></button>
+        <button class="key k2" id="k2"><span>按键 2</span><span class="sub">KEY 2</span></button>
+        <button class="key k3" id="k3"><span>按键 3</span><span class="sub">KEY 3</span></button>
+        <button class="key k4" id="k4"><span>按键 4</span><span class="sub">KEY 4</span></button>
+      </div>
+    </div>
+
+    <!-- 连接配置 -->
+    <div class="panel">
+      <div class="cfg-toggle" onclick="toggleCfg()" ontouchend="toggleCfg();return false"> 连接设置</div>
+      <div class="cfg-body" id="cfgBody">
+        <div class="cfg-row"><label>地址</label><input id="cfgHost"></div>
+        <div class="cfg-row"><label>端口</label><input id="cfgPort" type="number"></div>
+        <div class="cfg-row"><label>用户</label><input id="cfgUser"></div>
+        <div class="cfg-row"><label>密码</label><input id="cfgPass" type="password"></div>
+        <div class="cfg-actions">
+          <button class="btn" onclick="saveCfg()">保存重连</button>
+          <button class="btn ghost" onclick="resetCfg()">默认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 收发日志 -->
+    <div class="panel">
+      <div class="log-box" id="logBox"><span class="info">等待连接...</span></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ==================== 配置存储 ====================
+var DEFAULTS = {
+  host: 'x7210b68.ala.dedicated.aliyun.emqxcloud.cn',
+  port: '8083',
+  user: 'USER001',
+  pass: 'USER001'
+};
+var cfg = {};
+var deviceId = '001';
+var ws = null, pingTimer = null;
+
+function loadCfg() {
+  try { cfg = JSON.parse(localStorage.getItem('mqtt_cfg')) || {}; } catch(e) { cfg = {}; }
+  for (var k in DEFAULTS) if (!cfg[k]) cfg[k] = DEFAULTS[k];
+  document.getElementById('cfgHost').value = cfg.host;
+  document.getElementById('cfgPort').value = cfg.port;
+  document.getElementById('cfgUser').value = cfg.user;
+  document.getElementById('cfgPass').value = cfg.pass;
+}
+function saveCfg() {
+  cfg.host = document.getElementById('cfgHost').value;
+  cfg.port = document.getElementById('cfgPort').value;
+  cfg.user = document.getElementById('cfgUser').value;
+  cfg.pass = document.getElementById('cfgPass').value;
+  localStorage.setItem('mqtt_cfg', JSON.stringify(cfg));
+  reconnect();
+}
+function resetCfg() {
+  cfg = Object.assign({}, DEFAULTS);
+  localStorage.removeItem('mqtt_cfg');
+  document.getElementById('cfgHost').value = cfg.host;
+  document.getElementById('cfgPort').value = cfg.port;
+  document.getElementById('cfgUser').value = cfg.user;
+  document.getElementById('cfgPass').value = cfg.pass;
+  reconnect();
+}
+function toggleCfg() { document.getElementById('cfgBody').classList.toggle('show'); }
+
+// ==================== MQTT ====================
+var PID = 1;
+function encLen(n) { var a=[]; do{var b=n&0x7F;n>>=7;if(n)b|=0x80;a.push(b)}while(n); return a; }
+function encStr(s) { var b=[s.length>>8,s.length&0xFF]; for(var i=0;i<s.length;i++)b.push(s.charCodeAt(i)); return b; }
+function makePkt(type,flags,payload) {
+  var l=encLen(payload.length), pkt=[type<<4|flags].concat(l).concat(payload);
+  return new Uint8Array(pkt);
+}
+function mqttConnect() {
+  var vh=encStr('MQTT').concat([4,0xC2,0,60]);
+  return makePkt(1,0, vh.concat(encStr('web_'+Date.now()), encStr(cfg.user), encStr(cfg.pass)));
+}
+function mqttSubscribe(topic) { var pid=PID++; return makePkt(8,2, [pid>>8,pid&0xFF].concat(encStr(topic),[0])); }
+function mqttUnsubscribe(topic) { var pid=PID++; return makePkt(10,2, [pid>>8,pid&0xFF].concat(encStr(topic))); }
+function mqttPublish(topic,payload) {
+  var pl=encStr(topic);
+  for(var i=0;i<payload.length;i++)pl.push(payload.charCodeAt(i));
+  return makePkt(3,0,pl);
+}
+function mqttPing() { return makePkt(12,0,[]); }
+
+// ==================== WebSocket ====================
+var currentSub = '';
+function connect() {
+  if (ws) { try{ws.close()}catch(e){} }
+  setStatus(false,'连接中...');
+  var proto = (location.protocol === 'https:') ? 'wss' : 'ws';
+  ws = new WebSocket(proto+'://'+cfg.host+':'+cfg.port+'/mqtt', 'mqtt');
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = function() { ws.send(mqttConnect().buffer); };
+  ws.onmessage = function(e) {
+    var d=new Uint8Array(e.data), type=d[0]>>4, pos=1;
+    while(pos<d.length){var b=d[pos++];if(!(b&0x80))break;}
+    if(type===2){
+      setStatus(true,'已连接');
+      log('recv','MQTT已连接');
+      subscribeDevice(deviceId);
+      pingTimer=setInterval(function(){ws.send(mqttPing().buffer)},30000);
+    }else if(type===3){
+      var tlen=(d[pos]<<8)|d[pos+1];pos+=2;
+      var topic=''; for(var i=0;i<tlen;i++)topic+=String.fromCharCode(d[pos++]);
+      var payload=''; for(var i=pos;i<d.length;i++)payload+=String.fromCharCode(d[i]);
+      if(topic.indexOf('/lcd')!==-1){
+        try{
+          var j=JSON.parse(payload);
+          document.getElementById('ph').textContent = (j.ph!=null) ? j.ph : '--';
+          document.getElementById('cod').textContent = (j.cod!=null) ? j.cod : '--';
+          document.getElementById('temp').textContent = (j.temp!=null) ? j.temp : '--';
+          document.getElementById('lcdFlag').textContent = (j.flag!=null) ? j.flag : '--';
+          var t=new Date();
+          document.getElementById('lcdTime').textContent =
+            ('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2)+':'+('0'+t.getSeconds()).slice(-2);
+          log('recv','数据: '+deviceId+' ← '+payload);
+        }catch(ex){ log('recv',payload); }
+      }
+    }
+  };
+  ws.onclose = function() { setStatus(false,'已断开'); clearInterval(pingTimer); currentSub=''; setTimeout(connect,3000); };
+  ws.onerror = function() { setStatus(false,'连接失败'); };
+}
+
+function subscribeDevice(id) {
+  if (currentSub && ws.readyState===1) ws.send(mqttUnsubscribe(currentSub).buffer);
+  currentSub = 'detector/' + id + '/lcd';
+  if (ws.readyState===1) {
+    ws.send(mqttSubscribe(currentSub).buffer);
+    document.getElementById('lcdDev').textContent = 'DEV:' + id;
+    document.getElementById('lcdTime').textContent = '--:--:--';
+    log('send','订阅 '+currentSub);
+  }
+}
+
+function switchDevice() {
+  var val = document.getElementById('devInput').value.trim();
+  if (!val) return;
+  deviceId = val.padStart(3,'0');
+  document.getElementById('devInput').value = deviceId;
+  subscribeDevice(deviceId);
+  document.getElementById('ph').textContent='--';
+  document.getElementById('cod').textContent='--';
+  document.getElementById('temp').textContent='--';
+}
+
+function sendKey(n) {
+  if (!ws||ws.readyState!==1) return;
+  ws.send(mqttPublish('detector/'+deviceId+'/button','{"key":'+n+'}').buffer);
+  log('send','→ device '+deviceId+' KEY'+n);
+}
+
+function reconnect() { if(ws){ws.close()}else{connect()} }
+
+// ==================== UI ====================
+function setStatus(on,txt) {
+  document.getElementById('dot').className='dot '+(on?'on':'off');
+  document.getElementById('st').textContent=txt;
+}
+function log(cls,msg) {
+  var l=document.getElementById('logBox'), div=document.createElement('div');
+  div.className=cls; div.textContent=new Date().toLocaleTimeString()+' '+msg;
+  l.appendChild(div); if(l.children.length>30) l.removeChild(l.firstChild);
+  l.scrollTop=l.scrollHeight;
+}
+
+// ==================== 按键 ====================
+['k1','k2','k3','k4'].forEach(function(id,i){
+  var el=document.getElementById(id), num=i+1;
+  el.addEventListener('mousedown',function(){el.classList.add('held');sendKey(num)});
+  el.addEventListener('mouseup',function(){el.classList.remove('held')});
+  el.addEventListener('mouseleave',function(){el.classList.remove('held')});
+  el.addEventListener('touchstart',function(e){e.preventDefault();el.classList.add('held');sendKey(num)});
+  el.addEventListener('touchend',function(){el.classList.remove('held')});
+});
+
+// ==================== 启动 ====================
+loadCfg(); connect();
+</script>
+</body>
+</html>
